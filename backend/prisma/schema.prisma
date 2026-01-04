@@ -1,0 +1,166 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ========== 用户 ==========
+model User {
+  id        String   @id @default(cuid())
+  address   String   @unique // 钱包地址
+  apiKey    String?  @unique // 可选API Key
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  positions Position[]
+}
+
+// ========== 市场 ==========
+model Market {
+  id                Int      @id // 对应链上market_id
+  symbol            String   @unique // "BTC/USDT"
+  baseAsset         String // "BTC"
+  quoteAsset        String // "USDT"
+  maxLeverage       BigInt // 固定点数 (×1e8)
+  initMr            BigInt // 初始保证金率
+  maintMr           BigInt // 维护保证金率
+  feeRate           BigInt // 手续费率
+  liqRewardRate     BigInt // 清算奖励率
+  settlementTokenId Int // 结算代币ID
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  priceFeeds      PriceFeed[]
+  positions       Position[]
+  liquidationLogs LiquidationLog[]
+}
+
+// ========== 价格数据 ==========
+model PriceFeed {
+  id        String   @id @default(cuid())
+  marketId  Int
+  price     BigInt // 固定点数
+  source    String // 来源地址/名称
+  signature String? // 可选签名
+  timestamp DateTime
+  createdAt DateTime @default(now())
+
+  market Market @relation(fields: [marketId], references: [id])
+
+  @@index([marketId, timestamp])
+}
+
+// ========== 持仓状态 ==========
+enum PositionStatus {
+  OPEN
+  CLOSED
+  LIQUIDATED
+}
+
+// ========== 持仓 ==========
+model Position {
+  id           String         @id @default(cuid())
+  chainId      BigInt         @unique // 链上position_id编码 (market_id << 32 | position_id)
+  userAddr     String
+  marketId     Int
+  isLong       Boolean
+  margin       BigInt // 保证金
+  leverage     BigInt // 杠杆
+  notional     BigInt // 名义价值
+  entryPrice   BigInt // 入场价
+  feesPaid     BigInt         @default(0)
+  fundingPaid  BigInt         @default(0)
+  status       PositionStatus @default(OPEN)
+  healthFactor Decimal?       @db.Decimal(18, 8) // 缓存健康度
+  openedAt     DateTime       @default(now())
+  closedAt     DateTime?
+  updatedAt    DateTime       @updatedAt
+
+  user            User?            @relation(fields: [userAddr], references: [address])
+  market          Market           @relation(fields: [marketId], references: [id])
+  liquidationLogs LiquidationLog[]
+
+  @@index([userAddr, status])
+  @@index([marketId, status])
+}
+
+// ========== 清算日志 ==========
+model LiquidationLog {
+  id                 String   @id @default(cuid())
+  positionId         String
+  marketId           Int
+  traderAddr         String
+  liquidatorAddr     String
+  liquidationPrice   BigInt
+  rewardToLiquidator BigInt
+  valueToTrader      BigInt   // 清算后返还给被清算者的剩余权益
+  txHash             String?
+  createdAt          DateTime @default(now())
+
+  position Position @relation(fields: [positionId], references: [id])
+  market   Market   @relation(fields: [marketId], references: [id])
+
+  @@index([traderAddr])
+  @@index([liquidatorAddr])
+}
+
+// ========== 链上事件游标 ==========
+model ChainEventCursor {
+  id             String   @id @default("main") // 单例
+  lastBlock      BigInt   @default(0) // 最后处理的区块高度
+  lastTxVersion  BigInt   @default(0) // 最后处理的交易版本
+  lastEventIndex Int      @default(0) // 最后处理的事件索引 (同一交易内)
+  updatedAt      DateTime @updatedAt
+}
+
+// ========== 失败事件记录 (死信队列) ==========
+model FailedEvent {
+  id             String   @id @default(cuid())
+  txVersion      BigInt
+  eventIndex     Int
+  eventType      String
+  eventData      Json
+  errorMessage   String
+  retryCount     Int      @default(0)
+  maxRetries     Int      @default(3)
+  isSkipped      Boolean  @default(false) // 是否已标记跳过
+  lastRetryAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([txVersion, eventIndex])
+  @@index([isSkipped, retryCount])
+}
+
+// ========== 链上事件记录 ==========
+enum ChainEventType {
+  POSITION_OPENED
+  POSITION_CLOSED
+  POSITION_LIQUIDATED
+  DEPOSIT
+  WITHDRAW
+  FUNDING_PAID
+  PRICE_UPDATED
+  CONFIG_UPDATED
+  PAUSE
+}
+
+model ChainEvent {
+  id          String         @id @default(cuid())
+  type        ChainEventType
+  txHash      String
+  txVersion   BigInt
+  blockHeight BigInt
+  data        Json // 事件原始数据
+  createdAt   DateTime       @default(now())
+
+  @@index([type, createdAt])
+  @@index([txVersion])
+}

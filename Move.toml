@@ -1,0 +1,14 @@
+[package]
+name = "perps"
+version = "1.0.0"
+authors = []
+
+[addresses]
+perps = "0x34fae14ec0eb42191abe3d2cd5cbb2418c4bf88bfcb6e55dbba6df22da64da28"
+
+[dependencies.AptosFramework]
+git = "https://github.com/movementlabsxyz/aptos-core.git"
+rev = "movement"
+subdir = "aptos-move/framework/aptos-framework"
+
+[dev-dependencies]

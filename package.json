@@ -1,0 +1,28 @@
+{
+  "name": "movement-preps-tests",
+  "version": "1.0.0",
+  "description": "Test suite for Movement Preps perpetual contracts",
+  "main": "tests/index.js",
+  "scripts": {
+    "test": "node tests/index.js",
+    "test:unit": "node tests/unit.js",
+    "test:integration": "node tests/integration.js"
+  },
+  "keywords": [
+    "movement",
+    "aptos",
+    "move",
+    "perpetual",
+    "contracts",
+    "testing"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@aptos-labs/ts-sdk": "^1.8.0",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "chai": "^4.3.10"
+  }
+}
